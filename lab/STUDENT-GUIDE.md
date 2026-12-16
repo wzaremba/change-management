@@ -58,7 +58,7 @@ You will meet four different tokens. Do not mix them up.
 | Bootstrap token | long string, one use | Beacon: Remote Executors, Create Token | `run.sh` on your laptop | Register the Remote Executor |
 | Ingestion token | `bdi_...` | Beacon: Remote Executors, Agent Detail | Airflow plugin | Send lineage in |
 | Beacon API token | long string | Beacon: Settings, Access Tokens | GitHub Action | Read lineage out |
-| GitHub token | `github_pat_...` | GitHub: Settings, Developer settings (see "Make a GitHub token") | You, for `git push` | Push code |
+| GitHub token | `ghp_...` | GitHub settings | You, for `git push` | Push code |
 
 Rules:
 - Never put a token in a file in git.
@@ -76,100 +76,18 @@ You need:
 | A GitHub account | github.com |
 | Beacon tenant URL, tenant id, and a login with Editor or Admin | Instructor |
 | Remote Executor package (`beacon-remote-agent-split-...`) | Instructor, or **Download Agent** on the Remote Executors page |
-| Plugin wheel: `beacon_airflow_plugin-*.whl` | In the starter files, under `airflow/wheels/` |
+| Plugin wheels: `beacon_airflow_plugin-*.whl` and `acryl_datahub-*.whl` | Instructor |
 | Starter repo files | Instructor |
 
-The plugin is **not** on PyPI. Use only the wheel that comes with the starter files.
+The plugin is **not** on PyPI. Use only the wheels from your instructor.
 
 Write these down. You will use them often:
 
 ```
-TENANT_URL     = https://<your-tenant>.platform.bmc.com
-TENANT_ID      = <your tenant id>
-AGENT_ID       = <a name you choose, for example lab-agent-01>
-CLOUD_ENDPOINT = https://<your-tenant>.platform.bmc.com/beacon/agent-controller
+TENANT_URL   = https://<your-tenant>.platform.bmc.com
+TENANT_ID    = <your tenant id>
+AGENT_ID     = <a name you choose, for example lab-agent-01>
 ```
-
-`CLOUD_ENDPOINT` is the tenant URL plus `/beacon/agent-controller`.
-`run.sh` needs this one, not the plain tenant URL.
-
-Example for tenant `se1`:
-
-```
-TENANT_URL     = https://se1.platform.bmc.com
-TENANT_ID      = se1
-CLOUD_ENDPOINT = https://se1.platform.bmc.com/beacon/agent-controller
-```
-
-### Make a GitHub token
-
-**Goal:** a token so `git push` works. GitHub no longer accepts your password.
-
-You have two ways. Pick one.
-
-**Way 1. Easiest: GitHub CLI**
-
-```bash
-gh auth login
-```
-
-Choose **GitHub.com**, then **HTTPS**, then **Login with a web browser**.
-No token to copy. Skip the rest of this section.
-
-**Way 2. Fine-grained token**
-
-Make it **after** you create the repo in Part 1, step 1. The token is tied to that repo.
-
-1. On github.com, click your photo (top right), then **Settings**.
-2. At the bottom of the left menu, click **Developer settings**.
-3. Click **Personal access tokens**, then **Fine-grained tokens**.
-4. Click **Generate new token**.
-5. Fill in the form:
-
-   | Field | Value |
-   |---|---|
-   | Token name | `change-management-lab` |
-   | Expiration | 7 days (or the length of the class) |
-   | Resource owner | Your own account |
-   | Repository access | **Only select repositories**, then pick `change-management` |
-
-6. Open **Repository permissions**. Set only these:
-
-   | Permission | Access | Why |
-   |---|---|---|
-   | **Contents** | **Read and write** | Required for `git push` |
-   | **Workflows** | **Read and write** | Required to push files in `.github/workflows/` |
-   | **Pull requests** | **Read and write** | To open a PR with `gh pr create` |
-   | **Secrets** | **Read and write** | Only for `gh secret set` in Part 7 |
-   | Metadata | Read-only | Added for you. You cannot remove it. |
-
-   Leave every other permission at **No access**.
-   Do not touch **Account permissions**.
-
-7. Click **Generate token**.
-8. Copy it now. It starts with `github_pat_`. GitHub shows it **once**.
-
-Use it on the first `git push`:
-
-```
-Username: <your GitHub username>
-Password: <paste the github_pat_ token>
-```
-
-Common problems:
-
-| What you see | Why | Fix |
-|---|---|---|
-| `Password authentication is not supported` | You typed your GitHub password | Paste the token instead |
-| `403` or `Permission denied` on push | **Contents** is not **Read and write**, or wrong repo selected | Edit the token. Fix the permission or repository |
-| `refusing to allow a Personal Access Token to create or update workflow ... without workflow scope` | **Workflows** permission is missing | Edit the token. Set **Workflows** to **Read and write** |
-| `Repository not found` | Token cannot see the repo | Edit the token. Add `change-management` under **Repository access** |
-| `401` after a few days | Token expired | Make a new one |
-
-A **classic** token also works: **Tokens (classic)**, scopes `repo` and `workflow`.
-Fine-grained is safer because it only reaches one repo.
-
-When the class is over, delete the token in the same place.
 
 ---
 
@@ -197,7 +115,7 @@ When the class is over, delete the token in the same place.
    │   ├── Dockerfile
    │   ├── docker-compose.yaml
    │   ├── install-airflow.sh
-   │   └── wheels/                    <- holds the one Beacon plugin .whl. It comes with the starter files
+   │   └── wheels/                    <- create this folder, put the two .whl files here
    ├── .github/
    │   ├── workflows/beacon-impact.yml
    │   ├── scripts/beacon_impact.py
@@ -206,7 +124,8 @@ When the class is over, delete the token in the same place.
    └── .gitignore
    ```
 
-4. Set your tenant in `.github/beacon.json`:
+4. Make the wheels folder: `mkdir -p airflow/wheels`.
+5. Set your tenant in `.github/beacon.json`:
    ```json
    {
      "base_url": "https://<your-tenant>.platform.bmc.com",
@@ -215,12 +134,13 @@ When the class is over, delete the token in the same place.
      "missing_owner_label": "beacon: missing owner"
    }
    ```
-5. Check `.gitignore` has these lines:
+6. Check `.gitignore` has these lines:
    ```
    data/output/*.csv
+   airflow/wheels/
    .env
    ```
-6. Commit and push to `main`:
+7. Commit and push to `main`:
    ```bash
    git add -A && git commit -m "Starter: DAGs, data, Beacon impact Action" && git push origin main
    ```
@@ -283,30 +203,26 @@ chmod +x install.sh run.sh
   --agent-id   "$AGENT_ID" \
   --agent-name "Lab agent" \
   --tenant-id  "$TENANT_ID" \
-  --cloud-endpoint "$CLOUD_ENDPOINT" \
+  --cloud-endpoint "$TENANT_URL/agent-controller" \
   --bootstrap-token "<paste the bootstrap token>"
 ```
 
-The same command on one line, with example values (tenant `se1`):
+`--cloud-endpoint` is the agent controller, not the bare tenant URL.
+It is your `TENANT_URL` plus `/agent-controller`, for example `https://<your-tenant>.platform.bmc.com/agent-controller`.
+With the bare tenant URL, registration fails with `404 Not Found`.
 
+On Linux or WSL, `run.sh` may stop with `agent-data must be writable by uid 1500`.
+The containers run as user 1500. Give the folder to that user, then run `./run.sh` again:
 ```bash
-./run.sh --agent-id lab-agent-01 --tenant-id se1 --agent-name "Lab agent" --bootstrap-token <paste the bootstrap token> --cloud-endpoint https://se1.platform.bmc.com/beacon/agent-controller
+sudo chown -R 1500:1500 agent-data
 ```
-
-These flags are required on the first start. `--agent-name` is only a display name, but use it:
-
-| Flag | Value |
-|---|---|
-| `--agent-id` | Your `AGENT_ID`. Same one you typed when you created the token. |
-| `--tenant-id` | Your `TENANT_ID` |
-| `--agent-name` | Any friendly name. Use quotes if it has spaces. |
-| `--bootstrap-token` | The one-use token from 2.1 |
-| `--cloud-endpoint` | `https://<your-tenant>.platform.bmc.com/beacon/agent-controller` |
+`run.sh` stops before it uses the bootstrap token, so the token still works.
 
 Rules for this step:
 - Always start the stack with `./run.sh`.
 - **Never** run a bare `docker compose up` in this folder. It tears down the running containers.
 - The bootstrap token works once. After a good start, the agent keeps its own credentials.
+- To restart later, run the same `./run.sh` command **without** `--bootstrap-token`. With the flag, the agent registers again and uses up a new token.
 
 ### 2.3 Check it
 
@@ -318,6 +234,10 @@ curl -sk https://localhost:9001/health
 You want:
 - `executor-core` shows `healthy`.
 - The health JSON has `"status": "ok"`.
+
+`docker ps` should also show `beacon-executor`, `dq-sidecar`, `discovery-executor` and `evidence-executor`.
+After Docker Desktop restarts, only `executor-core` comes back. The other four stay stopped.
+Lineage still reaches Beacon without them, but run `./run.sh` again (without `--bootstrap-token`) to bring them back.
 
 In Beacon, open **Remote Executors**. Your agent shows as a card.
 The card should say **Healthy**, and the top boxes should show 1 registered and 1 healthy.
@@ -341,7 +261,7 @@ You need the role Editor or Admin, and data ingress must be on.
 **Or with the API**
 ```bash
 curl -sS -X POST \
-  "$TENANT_URL/beacon/agent-management/api/v1/agents/$AGENT_ID/ingestion-token" \
+  "$TENANT_URL/agent-management/api/v1/agents/$AGENT_ID/ingestion-token" \
   -H "Authorization: Bearer <your Beacon access token>" \
   -H "Accept: application/json"
 ```
@@ -375,7 +295,7 @@ To revoke: call `DELETE` on the same URL. It stops in about 30 seconds.
 
 ### Do it
 
-1. Check that `airflow/wheels/` holds one file: `beacon_airflow_plugin-*.whl`.
+1. Put the two wheels in `airflow/wheels/`.
 2. Make sure the token is in your shell:
    ```bash
    export BEACON_INGEST_TOKEN='bdi_...'
@@ -462,6 +382,7 @@ You should find:
 | `copy_orders` | Task (data job) |
 | `orders_report`, `build_report` | The second DAG and task |
 | `orders.public.orders` and `orders.public.orders_clean` | Two SQLite tables made by the SQL step, platform `sqlite` |
+| `sqlite_default.main.orders` and `sqlite_default.main.orders_clean` | The same two tables under a second name, platform `sqlite`. The impact report uses these names. |
 | `data/input/orders.csv` | Dataset, platform `git` |
 | `data/output/orders_clean.csv` | Dataset, platform `airflow` |
 | `data/output/orders_report.csv` | Dataset, platform `airflow` |
@@ -537,48 +458,41 @@ The report lists every API call it made.
 The token shows as `****` plus its last 4 characters, never in full.
 
 Pull requests from **forks** do not get secrets. Use a branch in the same repo.
+A pull request between two branches of your own repo does get them, even if your repo is itself a fork.
+
+### If your repo is a fork
+
+Part 1 makes a new repo. If you forked the starter repo on GitHub instead, do these three things too:
+
+1. GitHub does not run workflows on a fork until you turn them on.
+   Open the **Actions** tab of your repo and click **I understand my workflows, go ahead and enable them**.
+2. `gh` sends pull requests to the repo you forked from. Point it at your own repo:
+   ```bash
+   gh repo set-default <you>/change-management
+   ```
+   On github.com, change **base repository** to your repo before you click **Create pull request**.
+3. Turning workflows on does not run them for pull requests that are already open.
+   Close and reopen those pull requests to start the check.
 
 ---
 
 ## Part 8. Run the pull request test
 
-### Test A. Change the task file
+### Test A. A new input file
 
-**Goal:** change what the `csv_copy` task reads, open a pull request, and read the Beacon report in its description.
-
-1. Start from a clean `main`, then make a branch:
+1. Make a branch:
    ```bash
-   git checkout main && git pull
-   git checkout -b test/task-reads-returns
+   git checkout -b test/new-input
    ```
-2. Change the task file `dags/csv_copy_dag.py`. It must read `returns.csv`, a file Beacon has never seen. Two lines change: the `SOURCE` path and the `inlets`. This one command does both:
-   ```bash
-   sed -i.bak 's#"orders.csv"#"returns.csv"#; s#input/orders.csv#input/returns.csv#' dags/csv_copy_dag.py && rm dags/csv_copy_dag.py.bak
-   ```
-   (It works on macOS, Linux and WSL.) Or edit the file by hand.
-3. Check the change. You must see exactly these two lines changed:
-   ```bash
-   git diff
-   ```
-   ```diff
-   -SOURCE = ROOT / "data" / "input" / "orders.csv"
-   +SOURCE = ROOT / "data" / "input" / "returns.csv"
+2. In `dags/csv_copy_dag.py`, change the input to a file Beacon does not know. Change both the `SOURCE` path and the `inlets`:
+   ```python
+   SOURCE = ROOT / "data" / "input" / "returns.csv"
    ...
-   -        inlets=[Dataset("git", "data/input/orders.csv")],
-   +        inlets=[Dataset("git", "data/input/returns.csv")],
+   inlets=[Dataset("git", "data/input/returns.csv")],
    ```
-4. **Do not run this DAG in Airflow.** The test only works while Beacon has never seen `returns.csv`.
-5. Commit, push, and open the pull request:
-   ```bash
-   git add dags/csv_copy_dag.py
-   git commit -m "csv_copy: read from returns.csv"
-   git push -u origin test/task-reads-returns
-   gh pr create --base main --title "csv_copy: read from returns.csv" --body "Lab test"
-   ```
-   No `gh`? Open the link that `git push` prints.
-6. Wait about a minute. On GitHub open the PR, stay on the **Conversation** tab, and look at the **description** (the first box, written by you). The Action adds the report to the bottom of it. Under **Checks** at the bottom of the page you see **Beacon impact analysis** running, then done.
-
-If the description has no report after 3 minutes, open the **Actions** tab, open the latest **Beacon impact analysis** run, and read the log. See Troubleshooting.
+3. **Do not run this DAG in Airflow.** The test only works while Beacon has never seen `returns.csv`.
+4. Commit, push, and open a pull request into `main` of **your** repo (see Part 7 if your repo is a fork).
+5. Wait about a minute. Open the PR and read the description. The report is at the bottom.
 
 You should see:
 
@@ -592,46 +506,14 @@ You should see:
 
 The check stays **red** on this PR, on purpose. It is blocked because `returns.csv` is new and `orders_clean.csv` has no owner.
 Adding owners does not turn this PR green, because the new file is still unknown to Beacon.
-Close this PR when you are done reading it. Then go back to `main` (`git checkout main`) before Test B.
+Close this PR when you are done reading it.
 
-### Test B. Change the task file again, this time with known files
+### Test B. A change to the data file
 
-**Goal:** a pull request that Beacon knows everything about. It turns green once the owners are set (Part 9).
-
-The task still reads `orders.csv`. Only a comment is added. Both files are already in Beacon.
-
-1. Go back to `main` and make a new branch:
-   ```bash
-   git checkout main && git pull
-   git checkout -b test/task-comment
-   ```
-2. Add one comment line to the task file:
-   ```bash
-   echo "# lab test: harmless change" >> dags/csv_copy_dag.py
-   ```
-3. Check it. You must see one added line:
-   ```bash
-   git diff
-   ```
-4. Commit, push, and open the pull request:
-   ```bash
-   git add dags/csv_copy_dag.py
-   git commit -m "csv_copy: add a comment"
-   git push -u origin test/task-comment
-   gh pr create --base main --title "csv_copy: add a comment" --body "Lab test"
-   ```
-5. Wait about a minute. Open the PR, **Conversation** tab, and read the report at the bottom of the description.
-
-You should see:
-
-| Part of the report | What it means |
-|---|---|
-| **Reads** `orders.csv`, no "new" tag | Beacon knows the file |
-| No yellow warning about missing lineage | Nothing is unknown |
-| **Downstream impact** lists `orders_report.csv` and `build_report` | What can break |
-| Red **blocked** box naming `orders.csv` and `orders_clean.csv` | They have no owner yet. Part 9 fixes this |
-
----
+The workflow also starts when a file under `data/` changes.
+Edit `data/input/orders.csv`, push, and open a PR.
+The Action finds the DAG that declares that file, then runs the same lookup.
+Both files are known to Beacon here, so this PR can turn green once the owners are set (Part 9).
 
 ---
 
@@ -642,19 +524,34 @@ You should see:
 1. In Beacon, open each of these assets and add an owner. (The owner box is on the asset page. Its name can differ a little in your tenant.)
    - `data/input/orders.csv`
    - `data/output/orders_clean.csv`
+
+   The owner can be a person or a group. Your tenant may only offer groups, for example `operator-group`. A group works.
 2. If the owner's Beacon id is the same as a GitHub login, nothing else is needed.
 3. If they differ, map them in `.github/beacon-owners.json`:
    ```json
    {
      "owners": {
-       "alice@example.com": "alice-gh"
+       "alice@example.com": "alice-gh",
+       "operator-group": "alice-gh"
      }
    }
    ```
-   (Beacon owner on the left, GitHub login on the right.)
+   (Beacon owner on the left, GitHub login on the right. For a group, use its name.)
 4. The GitHub user must be a collaborator on the repo to be a reviewer.
 5. GitHub does not let the PR author review their own PR. If the owner opened the PR, the report says so.
-6. Re-run the check on the Test B PR: on GitHub open the PR, click **Checks**, open **Beacon impact analysis**, click **Re-run all jobs**. The `beacon: missing owner` label goes away.
+6. Re-run the check on the Test B PR. It turns green.
+
+What each part of the result needs:
+
+| Result | Needs |
+|---|---|
+| The check turns green | An owner on the two files the DAG reads and writes: `orders.csv` and `orders_clean.csv` |
+| The `beacon: missing owner` label goes away | An owner on **every** asset in the lineage. Also add one to `data/output/orders_report.csv`, `sqlite_default.main.orders` and `sqlite_default.main.orders_clean`. |
+| A review request | An owner that maps to a GitHub collaborator who did not open the PR |
+
+**Re-run** only picks up changes you make in Beacon.
+If you change `.github/beacon-owners.json` on `main`, a re-run still uses the old file.
+Bring the PR branch up to date with `main` instead (on the PR page, **Update branch**, or `gh pr update-branch <number>`). That starts a new check with the new file.
 
 ---
 
@@ -662,6 +559,10 @@ You should see:
 
 | What you see | Likely cause | Fix |
 |---|---|---|
+| `run.sh` says `Registration rejected (404) ... {"detail":"Not Found"}` | `--cloud-endpoint` is the bare tenant URL | Run `./run.sh --stop`, then run `./run.sh` again with `--cloud-endpoint "$TENANT_URL/agent-controller"`. The 404 does not use up the bootstrap token. |
+| `run.sh` says `agent-data ... must be writable by uid 1500` | The containers run as user 1500 | `sudo chown -R 1500:1500 agent-data`, then run `./run.sh` again. The token is not used up. |
+| `docker ps` shows only `executor-core`, the other four are `Exited` | Docker Desktop restarted | Run `./run.sh` again, without `--bootstrap-token` |
+| `install-airflow.sh: $'\r': command not found` | The repo was cloned on Windows, so the script has Windows line endings | Clone the repo inside WSL, or run `sed -i 's/\r$//' install-airflow.sh` |
 | `ingestion_503_total` goes up | You sent lineage too soon after issuing the token | Wait 30 seconds, run the DAG again |
 | `ingestion_401_total` goes up | Wrong or old `bdi_` token | Issue a new one, restart with `./install-airflow.sh` |
 | `ingestion_accepted_total` stays 0 | Airflow cannot reach the executor | Run `--check`. The compose file already maps `host.docker.internal` for Linux. |
@@ -669,9 +570,12 @@ You should see:
 | DAG fails: `No such file or directory: data/output/...` | `data/output/.gitkeep` is missing from your repo | Add it (Part 1) |
 | DAG fails: `Permission denied` on `data/output` (Linux) | The Airflow user cannot write to the folder | `chmod -R a+w data` |
 | DAG and task appear but no files | Datasets not declared | Check `inlets` and `outlets` |
-| `No module named datahub_airflow_plugin` | Wheels not in the image | Put the plugin wheel in `airflow/wheels/`, rebuild |
-| The PR description has no report | The Action did not run, or failed | Actions tab, open the run, read the log. Check the secret (Part 7) and that Actions are on |
+| `No module named datahub_airflow_plugin` | Wheels not in the image | Put both wheels in `airflow/wheels/`, rebuild |
 | The Action says `BEACON_API_TOKEN secret is not set` | Missing secret, or PR from a fork | Part 7; use a branch in the same repo |
+| No check runs at all on your pull request | Your repo is a fork, and workflows are off | Part 7, "If your repo is a fork" |
+| `gh pr create` opens the PR in the repo you forked from | `gh` uses the parent repo by default | `gh repo set-default <you>/change-management` |
+| The report still lists an owner as "no matching GitHub collaborator" after you edited `beacon-owners.json` | A re-run uses the old file | Update the PR branch from `main` (Part 9) |
+| The check is green, but the `beacon: missing owner` label stays | Another asset in the lineage has no owner | Add an owner to every asset the report lists as **No owner** |
 | `401` from the Action | Beacon API token expired or wrong | Make a new one in Part 6 |
 | Action says "not found in Beacon" for a file you expect | No DAG run has created it yet | Run the DAG, then re-run the check |
 | No column lineage | Datasets have no full column list | Known limit of this lab |
