@@ -1,5 +1,7 @@
 {
   "_comment": "Reviewers come from Beacon asset owners. An owner whose Beacon id (or email prefix) is already a GitHub login on this repo is matched automatically. Add an entry here only when the two differ: Beacon owner URN or id -> GitHub login. A reviewer must be a collaborator on this repo.",
   "owners": {
+    "wojciech_zaremba@bmc.com" : "wzaremba",
+    "operator-group" : "wzaremba"
   }
 }
